@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Simple Autotune</title>
+</head>
+<body style="background:black;color:white;text-align:center;font-family:sans-serif;padding:20px;">
+  <h1>🎵 Simple Autotune</h1>
+  <p>Record your voice and apply a small autotune effect.</p>
+
+  <button id="recordBtn">🎙️ Record (5 sec)</button>
+  <button id="autotuneBtn">Apply Effect</button><br><br>
+  <audio id="audio" controls></audio>
+
+<script>
+let chunks=[],recorder;
+const audioEl=document.getElementById("audio");
+const recordBtn=document.getElementById("recordBtn");
+const autotuneBtn=document.getElementById("autotuneBtn");
+
+recordBtn.onclick=async()=>{
+  const stream=await navigator.mediaDevices.getUserMedia({audio:true});
+  recorder=new MediaRecorder(stream);
+  recorder.ondataavailable=e=>chunks.push(e.data);
+  recorder.onstop=()=>{
+    const blob=new Blob(chunks,{type:"audio/webm"});
+    audioEl.src=URL.createObjectURL(blob);
+    chunks=[];
+  };
+  recorder.start();
+  setTimeout(()=>recorder.stop(),5000);
+};
+
+autotuneBtn.onclick=async()=>{
+  if(!audioEl.src)return alert("Record first!");
+  const ctx=new AudioContext();
+  const r=await fetch(audioEl.src);
+  const ab=await r.arrayBuffer();
+  const b=await ctx.decodeAudioData(ab);
+  const off=new OfflineAudioContext(b.numberOfChannels,b.length,b.sampleRate);
+  const s=off.createBufferSource();
+  s.buffer=b;
+  s.playbackRate.value=1.05;     // light pitch shift
+  s.connect(off.destination);
+  s.start();
+  const rendered=await off.startRendering();
+  const blob=new Blob([bufferToWav(rendered)],{type:"audio/wav"});
+  audioEl.src=URL.createObjectURL(blob);
+};
+
+function bufferToWav(b){
+  const c=b.numberOfChannels,l=b.length*2*c+44,o=new ArrayBuffer(l),v=new DataView(o);
+  let off=0;function u16(d){v.setUint16(off,d,!0);off+=2;}function u32(d){v.setUint32(off,d,!0);off+=4;}
+  u32(0x46464952);u32(l-8);u32(0x45564157);u32(0x20746d66);u32(16);u16(1);u16(c);
+  u32(b.sampleRate);u32(b.sampleRate*2*c);u16(c*2);u16(16);u32(0x61746164);u32(l-off-4);
+  const ch=[];for(let i=0;i<c;i++)ch.push(b.getChannelData(i));
+  for(let i=0;i<b.length;i++)for(let j=0;j<c;j++){
+    const s=Math.max(-1,Math.min(1,ch[j][i]));
+    v.setInt16(off,s<0?s*0x8000:s*0x7fff,!0);off+=2;
+  }return o;
+}
+</script>
+</body>
+</html>
